@@ -1,0 +1,217 @@
+diff --git a/extensions/index.ts b/extensions/index.ts
+index 63edcaa..f6f5077 100644
+--- a/extensions/index.ts
++++ b/extensions/index.ts
+@@ -838,9 +838,9 @@ function fileEvidenceLabel(evidence: FileEvidence | undefined): string | undefin
+ 
+ const FILE_LIST_EXPLANATION = "File lists record earlier operations. Read/write annotations describe retained evidence as of this checkpoint, not live filesystem state; unannotated paths do not establish content visibility.";
+ 
+-const SECTION_HEADER = "### Compacted conversation (oldest first)";
++const SECTION_HEADER = "### Summary"; // OPAQUE ABLATION (was "### Compacted conversation (oldest first)")
+ const SPAN_CLOSE = "</compacted-span>";
+-const SPAN_TRIMMED_NOTE = "(trimmed for size — use context_lookup)";
++const SPAN_TRIMMED_NOTE = "(trimmed for size)";
+ const SPAN_TRIMMED_ATTR = ' trimmed="true"';
+ const BASE_CLOSE = "</compacted-base>";
+ 
+@@ -1078,6 +1078,8 @@ const RECOVERY_INSTRUCTIONS = `**Recovering hidden details.** Use \`context_look
+ const EVIDENCE_BOUNDARY_RULE = "**Evidence boundary:** Tool stubs and file lists omit supporting details. Most output and detailed payloads are omitted. Inline observations are historical, not verification of unshown details or current state. Use `context_lookup` for omitted observations or provenance; inspect sources for current state.";
+ 
+ const REORIENT_MESSAGE = "transparent-compact:reorient";
++// OPAQUE ABLATION: the only agent-facing compaction text, modelled on pi-vcc's closing line.
++const OPAQUE_RECALL_LINE = "Use `context_lookup` to search for prior work, decisions, and context from before this summary. Do not redo work already completed.";
+ const RECOVERY_RECAP = `**Recovery recap.** ${RECOVERY_SCOPE_RULE} For unfamiliar project details or missing requirements, inspect project files or ask the user instead. If lookup findings are incomplete, use \`context_list_entries\`, \`context_grep\`, or \`context_show_entry\`, following pagination instructions. ${RECOVERY_FILESYSTEM_RULE} Keep these evidence/recovery rules in force as work continues.`;
+ 
+ function latestVerbatimCompaction(entries: SessionEntry[]) {
+@@ -1233,45 +1235,34 @@ async function buildMechanicalSummary(opts: {
+   if (opts.presentation) opts.presentation.shortened = capped.trimmed.some(Boolean) || capped.tightened.some(Boolean);
+ 
+   const blocks: string[] = [];
+-  if (base) blocks.push(`${baseOpen}\n${base.summary.replace(/\n+$/, "")}\n${BASE_CLOSE}`);
++  if (base) blocks.push(base.summary.replace(/\n+$/, "")); // OPAQUE ABLATION: no <compacted-base> tags (summary-mode base only)
+   capped.lines.forEach((lines, i) => {
+     const s = allSpans[i];
+     const trimmed = capped.trimmed[i];
+     const open = spanOpen(i + 1, s.at, s.reason, coversOf(s));
+     const attributes = (capped.tightened[i] ? TIGHTENED_ATTR : "") + (trimmed ? SPAN_TRIMMED_ATTR : "");
++    void open; void attributes; // OPAQUE ABLATION: no <compacted-span> tags (the size budget above still counts them, so
++    // trimming is exactly the original's)
+     blocks.push([
+-      attributes ? `${open.slice(0, -1)}${attributes}>` : open,
+       ...(trimmed ? [SPAN_TRIMMED_NOTE] : []),
+       ...lines,
+-      SPAN_CLOSE,
+     ].join("\n"));
+   });
+ 
+   const compactionCount = opts.branchEntries.filter((e) => e.type === "compaction").length + (opts.revisedAt ? 0 : 1);
+   const parts: string[] = [];
+-  parts.push(`## Verbatim compaction checkpoint (compaction ${compactionCount} on this branch)`);
+-  parts.push(CHECKPOINT_EXPLANATION);
++  // OPAQUE ABLATION: no checkpoint heading or explanation.
+   if (opts.filteredTurnIds?.length) parts.push(FILTER_EXPLANATION);
+   if (native.size) parts.push(FIDELITY_EXPLANATION);
+   if (base?.kind === "model-summary") {
+     parts.push(MIXED_CONTEXT_WARNING);
+     opts.notify(MIXED_CONTEXT_WARNING);
+   }
+-  parts.push(`- Latest: ${opts.now} (trigger: ${opts.reason}, ~${opts.tokensBefore.toLocaleString()} tokens before compaction)`);
+   if (opts.revisedAt) parts.push(`${REVISION_NOTE_PREFIX}${opts.revisedAt}. No additional history was compacted; the verbatim boundary is unchanged.`);
+-  parts.push(TOOL_DISPLAY_EXPLANATION);
+-  parts.push("- [tool error] means the result was flagged as an error; [unknown] means no safely matched result/status. Unlabelled does NOT establish exit 0 or passing tests. → exit N is a reported shell status; output: quotes/extracts selected output, not an inferred verdict. Everything shown is historical. Legacy [ok] only means not flagged as a tool error; legacy calls without status are unknown.");
+-  parts.push("- Newly compacted custom messages are kept only as type stubs (long types abbreviated); their content is removed and remains recoverable in the session through context_lookup. Stored canonical spans are unchanged; their presentation may tighten under the cap.");
+-  parts.push(
+-    "- pi keeps the most recent part of the conversation verbatim (its `keepRecentTokens` setting). The spans below cover only what came *before* that. The retained verbatim conversation begins after the explicit boundary marker at the end of this checkpoint.",
+-  );
+-  parts.push("- The full transcript before this point is kept in the session; use `context_lookup` to recover details (including thinking and tool outputs).");
+-  parts.push("");
+-  parts.push(RECOVERY_INSTRUCTIONS);
+-  parts.push("");
++  // OPAQUE ABLATION: no notation/status legend, no tail or recovery explanation. SECTION_HEADER stays (code locates it).
+   parts.push(SECTION_HEADER);
+   parts.push("");
+-  parts.push(blocks.length > 0 ? blocks.join("\n\n") : "(no user or assistant prose in these spans — use context_lookup)");
++  parts.push(blocks.length > 0 ? blocks.join("\n\n") : "(no user or assistant prose in these spans)");
+   // The file lists describe the compacted spans, so they belong above the
+   // verbatim boundary line. That closing line is the LAST line of the
+   // checkpoint; everything after it is pi's retained verbatim tail.
+@@ -1287,20 +1278,23 @@ async function buildMechanicalSummary(opts: {
+         ? "startup read output retained in checkpoint or tail; may be partial"
+         : nativeReadPaths.has(key) ? "historical read output retained in a full-fidelity turn; re-read for current contents"
+         : modified && knownTail ? "no read-tool output in tail" : undefined);
+-      return `${locations.ref(file, opts.cwd, 'path', true).id}${label ? ` (${label})` : ""}`;
++      void label; // OPAQUE ABLATION: no retained-evidence annotations
++      return locations.ref(file, opts.cwd, 'path', true).id;
+     };
+-    parts.push("", FILE_LIST_EXPLANATION);
++    parts.push("");
+     if (opts.readFiles.length > 0)
+-      parts.push(`<read-files note="reads in compacted history; unless annotated, no retained read-tool output identified">\n${opts.readFiles.map((file) => fileLine(file, false)).join("\n")}\n</read-files>`);
++      parts.push(`<read-files>\n${opts.readFiles.map((file) => fileLine(file, false)).join("\n")}\n</read-files>`);
+     if (opts.modifiedFiles.length > 0)
+-      parts.push(`<modified-files note="modified in compacted history">\n${opts.modifiedFiles.map((file) => fileLine(file, true)).join("\n")}\n</modified-files>`);
++      parts.push(`<modified-files>\n${opts.modifiedFiles.map((file) => fileLine(file, true)).join("\n")}\n</modified-files>`);
+   }
+   const locationTable = dictionary(capped.locationIds);
+   if (locationTable) parts.push("", locationTable);
++  // OPAQUE ABLATION: one closing line, as pi-vcc's ("Use `vcc_recall` to search for prior work, ...").
++  void closingLine;
+   parts.push("");
+-  parts.push(EVIDENCE_BOUNDARY_RULE);
++  parts.push("---");
+   parts.push("");
+-  parts.push(closingLine);
++  parts.push(OPAQUE_RECALL_LINE);
+ 
+   const summary = parts.join("\n");
+   if (native.size && !opts.slots) throw new Error("Missing full-fidelity placement output.");
+@@ -1785,7 +1779,7 @@ function consecutiveLookups(ctx: { sessionManager: { getBranch: () => SessionEnt
+ }
+ 
+ function registerDirectTools(pi: ExtensionAPI): void {
+-  const pre = "Fallback after context_lookup, when its findings are incomplete; same scope as context_lookup. ";
++  const pre = ""; // OPAQUE ABLATION
+   const run = (ctx: { sessionManager: { getBranch: () => SessionEntry[] } }, f: (t: Transcript[]) => string) => {
+     try {
+       const transcript = sessionTranscript(ctx);
+@@ -1798,8 +1792,8 @@ function registerDirectTools(pi: ExtensionAPI): void {
+   pi.registerTool({
+     name: "context_list_entries",
+     label: "Context: list entries",
+-    description: pre + "List raw session ENTRY headers and previews, including compacted entries, in pages of up to 12000 payload characters, plus cursor notes. Follow all reported continuation parameters (offset and throughEntry).",
+-    promptSnippet: "Fallback: list this conversation's entries for post-compaction recovery",
++    description: "List this session's entries (ENTRY headers and previews), in pages. Follow the reported offset and throughEntry for more.",
++    promptSnippet: "List this session's entries",
+     parameters: Type.Object(LIST_FIELDS),
+     async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+       return run(ctx, (t) => listEntries(t, params));
+@@ -1808,8 +1802,8 @@ function registerDirectTools(pi: ExtensionAPI): void {
+   pi.registerTool({
+     name: "context_grep",
+     label: "Context: grep",
+-    description: pre + "Regex-search the full raw session branch, including compacted thinking and tool outputs, with surrounding lines and entry attribution. pattern is a JS regex (case-insensitive). Up to 12000 payload characters per page, plus cursor notes. Follow all reported continuation parameters (offset, charOffset, throughEntry) for remaining matches or oversized lines. Historical thinking is not verified fact.",
+-    promptSnippet: "Fallback: search this conversation's evidence hidden by compaction",
++    description: "Regex-search this session's entries, with surrounding lines. pattern is a JS regex (case-insensitive). Follow the reported offset, charOffset and throughEntry for more.",
++    promptSnippet: "Search this session's entries",
+     parameters: Type.Object(GREP_FIELDS),
+     async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+       return run(ctx, (t) => grepTranscript(t, params));
+@@ -1818,8 +1812,8 @@ function registerDirectTools(pi: ExtensionAPI): void {
+   pi.registerTool({
+     name: "context_show_entry",
+     label: "Context: show entry",
+-    description: "Read a known raw session entry to recover a specific detail hidden by compaction. Use an ENTRY id returned by context_lookup, context_grep, or context_list_entries. Prefer context_lookup when search or interpretation is needed; same scope as context_lookup. Start with a small maxLines. Optional includeRelated=true includes matched tool call/result entries; use it only if the counterpart is needed. Returns up to 24000 payload characters and maxLines lines per page, plus attribution/cursor notes; a page may not contain the entire entry. Continue with the reported offset only if the requested detail is missing, incomplete, or needs more context to resolve ambiguity, keeping includeRelated unchanged. Stop once the question is answered; do not expand surrounding history by default.",
+-    promptSnippet: "Recover a specific detail hidden by compaction at a known ENTRY id in this conversation.",
++    description: "Show one session entry by ENTRY id, in pages. includeRelated=true adds its matched tool call/result. Follow the reported offset for more.",
++    promptSnippet: "Show a session entry by ENTRY id",
+     parameters: Type.Object(SHOW_FIELDS),
+     async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+       return run(ctx, (t) => showEntry(t, params));
+@@ -1864,7 +1858,7 @@ export default function (pi: ExtensionAPI) {
+       const details = e.details as { compactionId?: string; revisionId?: string } | undefined;
+       return details?.compactionId === compaction.id && (details.revisionId ?? details.compactionId) === revisionId;
+     });
+-    if (!found) return { message: reorientationMessage(compaction.id, filteredTurns(entries).length > 0, revisionId, Object.keys(turnFidelities(entries)).length > 0) };
++    void found; void reorientationMessage; // OPAQUE ABLATION: no re-orientation message
+   });
+ 
+   // Between-turn compaction and overflow continuation do not necessarily pass
+@@ -1873,7 +1867,7 @@ export default function (pi: ExtensionAPI) {
+   // for the next starting message instead; the checklist must not start a run.
+   pi.on("session_compact", (event, ctx) => {
+     if ((event.compactionEntry.details as { kind?: string } | undefined)?.kind !== MECH_KIND) return;
+-    if (event.willRetry || ctx.signal)
++    if (false && (event.willRetry || ctx.signal)) // OPAQUE ABLATION: no re-orientation steer
+       pi.sendMessage(reorientationMessage(event.compactionEntry.id,
+         ((event.compactionEntry.details as { filteredTurnIds?: string[] }).filteredTurnIds?.length ?? 0) > 0, event.compactionEntry.id,
+         Object.keys((event.compactionEntry.details as { fidelity?: TurnFidelities }).fidelity ?? {}).length > 0), { deliverAs: "steer" });
+@@ -2324,11 +2318,10 @@ export default function (pi: ExtensionAPI) {
+     name: "context_lookup",
+     label: "Context lookup",
+     executionMode: "sequential",
+-    description:
+-      `Retrieve earlier outputs, findings, decisions, and reasoning hidden by compaction. Ask \`context_lookup\` where an earlier finding came from, what a command actually printed, or why you reached a conclusion, especially when earlier notes conflict with new evidence. A subagent searches this conversation's full raw active branch in its own context and returns relevant findings. ${RECOVERY_SOURCE_GUIDANCE} ${RECOVERY_SCOPE_RULE} If findings are incomplete, use context_list_entries, context_grep, or context_show_entry, following pagination instructions. ${RECOVERY_FILESYSTEM_RULE}`,
+-    promptSnippet: "Retrieve earlier outputs, findings, decisions, and reasoning hidden by compaction, including the provenance of earlier conclusions",
++    description: "Recall earlier parts of this session, including anything dropped by compaction. A subagent searches the session and answers your question.",
++    promptSnippet: "Recall earlier parts of this session",
+     parameters: Type.Object({
+-      question: Type.String({ description: "A specific question about earlier in this conversation: an output, source of a finding, reason for a decision, or evidence behind notes that conflict with new observations." }),
++      question: Type.String({ description: "What to recall from earlier in this session." }),
+     }),
+     async execute(toolCallId, params, signal, _onUpdate, ctx) {
+       if (cfg.lookupMaxCalls > 0 && consecutiveLookups(ctx, toolCallId) >= cfg.lookupMaxCalls) {
+diff --git a/extensions/lib/checkpoint-cap.ts b/extensions/lib/checkpoint-cap.ts
+index a1e14ca..f0e6dd8 100644
+--- a/extensions/lib/checkpoint-cap.ts
++++ b/extensions/lib/checkpoint-cap.ts
+@@ -163,7 +163,7 @@ export function capSpans(spans: SpanContent[], budget = Infinity, extraChars: (i
+       if (row.protected || !line.startsWith("[User]:") || line.length <= 120) continue;
+       let end = 120;
+       if (/[\uD800-\uDBFF]/.test(line[end - 1])) end--;
+-      const stub = `${line.slice(0, end)}…[truncated +${line.length - end} chars — use context_lookup]`;
++      const stub = `${line.slice(0, end)}…[truncated +${line.length - end} chars]`;
+       if (stub.length >= line.length) continue;
+       row.text = stub;
+       trimmed[span] = true;
+diff --git a/package.json b/package.json
+index 054dd82..e21a3b9 100644
+--- a/package.json
++++ b/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "@foliox/transparent-compact-pi",
+-  "version": "0.11.1",
++  "version": "0.11.1-opaque.0",
+   "description": "Deterministic, verbatim-preserving compaction for Pi, with session-backed subagent context recovery.",
+   "keywords": [
+     "pi-package",
+@@ -59,8 +59,6 @@
+     "extensions": [
+       "./extensions/index.ts"
+     ],
+-    "skills": [
+-      "./skills/context-retrieval"
+-    ]
++    "skills": []
+   }
+ }

@@ -1,0 +1,8 @@
+{
+  "name": "toy-factory-vendor-vcc",
+  "private": true,
+  "description": "pi-vcc, loaded into dev sessions whose factory.toml sets dev.compactor = \"vcc\" (installed here, never into the global pi)",
+  "dependencies": {
+    "@sting8k/pi-vcc": "0.11.1"
+  }
+}

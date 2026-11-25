@@ -1,0 +1,9 @@
+# made by pcc/install_compactors.sh, pcc/build_fork.py and the runs
+vendor/node_modules/
+vendor-vcc/node_modules/
+vendor-tc-noguidance/
+.seed/
+.work/
+subfactories/
+__pycache__/
+.venv/

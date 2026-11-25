@@ -1,0 +1,36 @@
+# Factory-wide defaults. Each subfactory's factory.toml overrides any of these keys.
+
+[dev]
+model = "qwen"                 # an alias from [models]
+thinking = "xhigh"
+# Compaction extension: "tc" (transparent-compact-pi from vendor/), "vcc" (pi-vcc from vendor-vcc/)
+# or "pi" (pi's own compaction).
+compactor = "tc"
+# Context window pi declares for the model. 0 = the model's normal setting in
+# configs/models.json (qwen 176128).
+context_window = 0
+turn_timeout_minutes = 180
+# Extra environment for the dev's pi process, e.g. MECH_COMPACT_MAX_SUMMARY_PERCENT = "30".
+env = {}
+
+[dev.compaction]
+# Omitted keys use pi's built-in defaults (reserveTokens 16384, keepRecentTokens 20000).
+enabled = true
+# reserve_tokens = 16384
+# keep_recent_tokens = 20000
+
+[session]
+max_dev_turns = 80             # safety cap; the user agent normally ends the session itself
+# Stop after this many dev turns, without telling the user agent (0 = off). For experiments
+# that run a fixed number of turns: the cap above tells it to wrap up when ≤5 turns are left.
+stop_after_dev_turns = 0
+
+# The dev model: served by llama.cpp under this id, whatever the model is (see the README).
+[models.qwen]
+provider = "llama.cpp"
+id = "qwen3.8-27b-ud-q6-k-xl"
+
+[paths]
+pi_package = "/usr/lib/node_modules/@earendil-works/pi-coding-agent"
+user_models_file = "configs/models.json"   # the llama.cpp model entries (relative paths: from the repo root)
+llama_url = "http://127.0.0.1:8080"

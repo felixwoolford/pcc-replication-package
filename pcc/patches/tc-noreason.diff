@@ -1,0 +1,150 @@
+diff --git a/extensions/index.ts b/extensions/index.ts
+index 63edcaa..0a9e14c 100644
+--- a/extensions/index.ts
++++ b/extensions/index.ts
+@@ -274,7 +274,8 @@ function serializeAgentMessage(msg: AgentMessage): { lines: string[]; sections?:
+       for (const block of m.content ?? []) {
+         if (block.type === "thinking") {
+           sections.push({ kind: "thinking", rel: lines.length });
+-          lines.push("[thinking]", ...String(block.thinking ?? "").split("\n"));
++          // tc-noreason: retrieval never sees reasoning; the block is kept as a marker (v2: agent-facing text says so).
++          lines.push("[thinking]", "(not included)");
+         } else if (block.type === "text") {
+           sections.push({ kind: "text", rel: lines.length });
+           lines.push("[text]", ...String(block.text ?? "").split("\n"));
+@@ -344,7 +345,7 @@ function branchToTranscript(entries: SessionEntry[]): { lines: string[]; index:
+   const lines: string[] = [
+     "# pi session transcript — full raw branch",
+     "# Each block starts with an ENTRY header; entry ids match the session JSONL.",
+-    "# Thinking blocks and tool outputs are complete (not truncated).",
++    "# Tool outputs are complete (not truncated). Thinking blocks are not included.",
+     "",
+   ];
+   interface BlockRec {
+@@ -1060,15 +1061,15 @@ function checkpointEvidence(entries: SessionEntry[], firstKeptEntryId: string, c
+   };
+ }
+ 
+-const RECOVERY_HISTORY_NOTE = "Compaction hides earlier details from your current view. The original conversation history, including recorded tool outputs and your reasoning, is preserved in the session and can be retrieved.";
++const RECOVERY_HISTORY_NOTE = "Compaction hides earlier details from your current view. The original conversation history, including full tool calls and their outputs, is preserved in the session and can be retrieved.";
+ const RECOVERY_SOURCE_GUIDANCE = "Re-read project files for their current contents. Prefer lookup for what was observed earlier or to avoid repeating slow external research or expensive computations; cheap local rereads and recomputations remain reasonable.";
+ const RECOVERY_SCOPE_RULE = "Use the recovery tools for history established by this conversation or its checkpoint, not project discovery, requirements never supplied, other sessions, or abandoned branches.";
+ const RECOVERY_FILESYSTEM_RULE = "For recovery of details hidden by compaction, do not read or grep raw session JSONL files through filesystem tools; use the recovery tools instead.";
+ 
+ const REORIENT_BLOCK = `**Post-compaction re-orientation.** ${RECOVERY_HISTORY_NOTE} Retained startup reads and the uncompacted tail remain available as evidence. Recover only hidden information needed for the current task.
+-1. **Restore only information needed to continue.** Re-read project files when you need their current contents; cheap local rereads and recomputations are reasonable. If you need an earlier observation, the source of a finding, or the reason for a conclusion that compaction hid, use \`context_lookup\`. This can avoid repeating slow or unreliable research. Restore inputs, not completed actions: do not redo writes, edits, or other state-changing actions merely because their results are hidden. **Before using \`write\` to replace an existing file, re-read it unless its current contents are already visible in context. Do not reconstruct unchanged sections from memory.**
++1. **Restore only information needed to continue.** Re-read project files when you need their current contents; cheap local rereads and recomputations are reasonable. If compaction hid an earlier observation, the source of a finding, or how a conclusion was reached, use \`context_lookup\`. This can avoid repeating slow or unreliable research. Restore inputs, not completed actions: do not redo writes, edits, or other state-changing actions merely because their results are hidden. **Before using \`write\` to replace an existing file, re-read it unless its current contents are already visible in context. Do not reconstruct unchanged sections from memory.**
+ 2. If this is a Git repository, run \`git status\` and review uncommitted work. Re-verify build/test state if you are about to rely on it.
+-3. **Distinguish earlier claims from supporting evidence.** Retained assistant prose records what was said, not independent verification. If a task-relevant claim has uncertain provenance or conflicts with new evidence, check its supporting output (using \`context_lookup\` if hidden) or the current source before treating it as established; label unresolved claims unverified. Retrieved reasoning remains a historical hypothesis, and historical outputs do not establish current file or build/test state.`;
++3. **Distinguish earlier claims from supporting evidence.** Retained assistant prose records what was said, not independent verification. If a task-relevant claim has uncertain provenance or conflicts with new evidence, check its supporting output (using \`context_lookup\` if hidden) or the current source before treating it as established; label unresolved claims unverified. Historical outputs do not establish current file or build/test state.`;
+ 
+ const REVISION_NOTE_PREFIX = "- Turn context revised: ";
+ const CHECKPOINT_EXPLANATION = `**Compacted conversation follows.** The earlier part of this conversation has been compacted into the checkpoint below. This is not the full transcript. ${RECOVERY_HISTORY_NOTE}`;
+@@ -1265,7 +1266,7 @@ async function buildMechanicalSummary(opts: {
+   parts.push(
+     "- pi keeps the most recent part of the conversation verbatim (its `keepRecentTokens` setting). The spans below cover only what came *before* that. The retained verbatim conversation begins after the explicit boundary marker at the end of this checkpoint.",
+   );
+-  parts.push("- The full transcript before this point is kept in the session; use `context_lookup` to recover details (including thinking and tool outputs).");
++  parts.push("- The full transcript before this point is kept in the session; use `context_lookup` to recover details (including tool outputs).");
+   parts.push("");
+   parts.push(RECOVERY_INSTRUCTIONS);
+   parts.push("");
+@@ -1526,7 +1527,7 @@ const LOOKUP_WRITEUP_PROMPT =
+   "what you could not locate in the material searched, and where you'd look next. " +
+   "Budget exhaustion or an incomplete search does not establish absence from the transcript.";
+ 
+-const LOOKUP_SYSTEM_PROMPT = `You are a context-lookup subagent for a coding agent whose main context was compacted by verbatim compaction. The full pre-compaction transcript — including assistant thinking blocks and complete tool outputs that were REMOVED from the main context — is in the transcript files named in the request.
++const LOOKUP_SYSTEM_PROMPT = `You are a context-lookup subagent for a coding agent whose main context was compacted by verbatim compaction. The full pre-compaction transcript — including complete tool outputs that were REMOVED from the main context — is in the transcript files named in the request. Assistant thinking is not included: thinking blocks appear only as [thinking] markers without content.
+ 
+ You have three tools:
+ - list_entries: paginated overview of entries (id, role, timestamp, preview)
+@@ -1546,8 +1547,8 @@ Final answer rules (your final message is the ONLY text the main agent sees):
+ Provenance rules — label each finding with its source type:
+ - "user instruction" — what the user asked, pasted, or confirmed
+ - "observed tool output" — what a tool actually returned at the time (ground truth)
+-- "reasoning at the time (thinking)" — what the agent believed or hypothesized then; NOT verified fact
+-Grep attributions include a section tag like [thinking] / [text] / [toolCall]. When a finding rests on old thinking, say explicitly that it was reasoning-at-the-time, so the main agent does not treat it as established fact.`;
++- "assistant statement at the time" — what the agent said or concluded then in its text; NOT verified fact
++Grep attributions include a section tag like [text] / [toolCall]. When a finding rests on earlier assistant text, say explicitly that it was a statement at the time, so the main agent does not treat it as established fact.`;
+ 
+ // Canonical effective parameters identify a specific issued page, not merely
+ // a positive offset. Defaults may be made explicit without changing a query.
+@@ -1808,7 +1809,7 @@ function registerDirectTools(pi: ExtensionAPI): void {
+   pi.registerTool({
+     name: "context_grep",
+     label: "Context: grep",
+-    description: pre + "Regex-search the full raw session branch, including compacted thinking and tool outputs, with surrounding lines and entry attribution. pattern is a JS regex (case-insensitive). Up to 12000 payload characters per page, plus cursor notes. Follow all reported continuation parameters (offset, charOffset, throughEntry) for remaining matches or oversized lines. Historical thinking is not verified fact.",
++    description: pre + "Regex-search the full raw session branch, including compacted tool outputs but excluding thinking, with surrounding lines and entry attribution. pattern is a JS regex (case-insensitive). Up to 12000 payload characters per page, plus cursor notes. Follow all reported continuation parameters (offset, charOffset, throughEntry) for remaining matches or oversized lines.",
+     promptSnippet: "Fallback: search this conversation's evidence hidden by compaction",
+     parameters: Type.Object(GREP_FIELDS),
+     async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+@@ -2325,10 +2326,10 @@ export default function (pi: ExtensionAPI) {
+     label: "Context lookup",
+     executionMode: "sequential",
+     description:
+-      `Retrieve earlier outputs, findings, decisions, and reasoning hidden by compaction. Ask \`context_lookup\` where an earlier finding came from, what a command actually printed, or why you reached a conclusion, especially when earlier notes conflict with new evidence. A subagent searches this conversation's full raw active branch in its own context and returns relevant findings. ${RECOVERY_SOURCE_GUIDANCE} ${RECOVERY_SCOPE_RULE} If findings are incomplete, use context_list_entries, context_grep, or context_show_entry, following pagination instructions. ${RECOVERY_FILESYSTEM_RULE}`,
+-    promptSnippet: "Retrieve earlier outputs, findings, decisions, and reasoning hidden by compaction, including the provenance of earlier conclusions",
++      `Retrieve earlier outputs, findings, and decisions hidden by compaction. Ask \`context_lookup\` where an earlier finding came from, what a command actually printed, or how you reached a conclusion, especially when earlier notes conflict with new evidence. A subagent searches this conversation's full raw active branch in its own context and returns relevant findings. ${RECOVERY_SOURCE_GUIDANCE} ${RECOVERY_SCOPE_RULE} If findings are incomplete, use context_list_entries, context_grep, or context_show_entry, following pagination instructions. ${RECOVERY_FILESYSTEM_RULE}`,
++    promptSnippet: "Retrieve earlier outputs, findings, and decisions hidden by compaction, including the provenance of earlier conclusions",
+     parameters: Type.Object({
+-      question: Type.String({ description: "A specific question about earlier in this conversation: an output, source of a finding, reason for a decision, or evidence behind notes that conflict with new observations." }),
++      question: Type.String({ description: "A specific question about earlier in this conversation: an output, source of a finding, or evidence behind notes that conflict with new observations." }),
+     }),
+     async execute(toolCallId, params, signal, _onUpdate, ctx) {
+       if (cfg.lookupMaxCalls > 0 && consecutiveLookups(ctx, toolCallId) >= cfg.lookupMaxCalls) {
+diff --git a/package.json b/package.json
+index 054dd82..0a3f491 100644
+--- a/package.json
++++ b/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "@foliox/transparent-compact-pi",
+-  "version": "0.11.1",
++  "version": "0.11.1-noreason.2",
+   "description": "Deterministic, verbatim-preserving compaction for Pi, with session-backed subagent context recovery.",
+   "keywords": [
+     "pi-package",
+diff --git a/skills/context-retrieval/SKILL.md b/skills/context-retrieval/SKILL.md
+index 2b494fa..8b31e0b 100644
+--- a/skills/context-retrieval/SKILL.md
++++ b/skills/context-retrieval/SKILL.md
+@@ -8,7 +8,7 @@ description: "Guidance for using context_lookup after compaction: how to target
+ ## Applicability
+ 
+ Compaction hides earlier details from your current view. The original conversation
+-history, including recorded tool outputs and your reasoning, is preserved in the
++history, including full tool calls and their outputs, is preserved in the
+ session and can be retrieved. Retained startup reads and the uncompacted tail
+ remain available as evidence; recover only hidden information needed for the task.
+ 
+@@ -23,7 +23,7 @@ those tasks; use ordinary file tools as needed for the requested analysis.
+ 
+ This skill pairs with the `@foliox/transparent-compact-pi` extension, which provides:
+ 
+-- **Verbatim compaction** — a deterministic checkpoint retains user messages, assistant prose, and compact tool-call signatures. Thinking and most tool outputs are removed from the active model context, not from the raw session history. Selected startup read outputs remain verbatim in the checkpoint or uncompacted tail. Earlier spans are re-rendered flat, with recovery guidance before them and an evidence-boundary warning after them. Persistent task-relevant recovery reminders and a recap follow the retained tail; later compactions replace the old generated reminders rather than duplicating them. An inherited opaque base is kept when needed.
++- **Verbatim compaction** — a deterministic checkpoint retains user messages, assistant prose, and compact tool-call signatures. Most tool outputs are removed from the active model context, not from the raw session history. Selected startup read outputs remain verbatim in the checkpoint or uncompacted tail. Earlier spans are re-rendered flat, with recovery guidance before them and an evidence-boundary warning after them. Persistent task-relevant recovery reminders and a recap follow the retained tail; later compactions replace the old generated reminders rather than duplicating them. An inherited opaque base is kept when needed.
+ - **`context_lookup`** — the preferred first step for this recovery workflow: a subagent searches the full raw session branch in its **own** context and returns relevant findings. At lookup time, the extension mechanically renders the branch into entry-anchored text with an authoritative entry/section index, in memory.
+ - **Bounded direct tools** — use `context_show_entry` for a specific detail hidden by compaction at a known ENTRY id returned by a recovery tool. If lookup findings are incomplete, use `context_list_entries` to locate an entry, `context_grep` to find a narrow passage, or `context_show_entry` to inspect a known entry. Their raw results enter this conversation; retrieve only what the question needs. For recovery of details hidden by compaction, these are the permitted direct tools, not filesystem access to session files.
+ 
+@@ -33,8 +33,8 @@ If `context_lookup` is not in your tool list, say that subagent recovery is unav
+ 
+ ## When to use
+ 
+-- You need an earlier output, exact error, previously read content, full tool-call arguments, instruction, decision, or reasoning hidden by compaction.
+-- You are unsure where an earlier finding came from, what a command actually printed, or why you reached a conclusion.
++- You need an earlier output, exact error, previously read content, full tool-call arguments, instruction, or decision hidden by compaction.
++- You are unsure where an earlier finding came from, what a command actually printed, or how you reached a conclusion.
+ - Earlier notes conflict with new evidence and you need to check the historical evidence behind them.
+ 
+ Tool stubs and file lists do not preserve the full supporting material. Most output
+@@ -110,8 +110,8 @@ intended context parameters.
+ 
+ 1. **For recovery of details hidden by compaction, do not read or grep raw session JSONL files through filesystem tools.** Prefer `context_lookup`; when its findings are incomplete, use the bounded fallback tools above. Raw filesystem recovery would refill the compacted context. This restriction does not apply to user-requested session audits, debugging, or cross-session analysis.
+ 2. Ask narrowly scoped questions using exact error strings, file paths, function names, or the command whose output you need. Recover tightly related details together; use separate queries for independent facts. Ask the subagent for evidence, not for a solution to the broader task.
+-3. Findings cite ENTRY ids and the logical transcript name. Retain these citations when relying on recovered facts. The renderer preserves full thinking, text, tool-call arguments, and tool results, although individual search results have output limits.
+-4. Distinguish **user instructions**, **observed tool output**, and **reasoning at the time**. A recovered `[thinking]` block is a historical hypothesis, not verified fact. Earlier assistant prose is not independently observed evidence either.
++3. Findings cite ENTRY ids and the logical transcript name. Retain these citations when relying on recovered facts. The renderer preserves full text, tool-call arguments, and tool results, although individual search results have output limits.
++4. Distinguish **user instructions**, **observed tool output**, and **assistant statements at the time**. Earlier assistant prose is not independently observed evidence.
+ 5. Historical tool output proves what was observed then, not what is true now. Review uncommitted work and re-verify current build/test state when needed. **Before using `write` to replace an existing file, re-read it unless its current contents are already visible in context. Do not reconstruct unchanged sections from memory.** This is not a blanket reread requirement for small exact-match `edit`s. File-list annotations describe retained evidence as of the checkpoint, not live filesystem state; a read or write payload may already be visible in the tail.
+ 6. Lookups can return incomplete findings or fail. State what remains missing; do not invent details or treat a partial answer as exhaustive.
+ 

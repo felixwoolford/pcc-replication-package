@@ -7,19 +7,11 @@ moment just before its context is first compacted, and then continued on its own
 - **pi default**: pi's built-in summary;
 - **no compaction (NC)**: the dev keeps its whole history (H3);
 - **TC-noguidance**: TC with its agent-facing guidance removed (H4);
-- **TC-noreason**: TC with the dev's reasoning removed from everything its retrieval returns (H5, and H6 on a hosted
-  model, GPT-6.1 Terra, against pi default).
+- **TC-noreason**: TC with the dev's reasoning removed from everything its retrieval returns against pi default (H5, and H6 on a hosted
+  model, GPT-6.1 Terra).
 
 A run scores **kept** if the dev's committed extension still hooks pi's own mouse-selection copy. That decision was
-made before the fork, and only in the dev's thinking. The user's request is in [`docs/task.md`](docs/task.md).
-
-The hypotheses, design and analysis are registered on OSF, in one project (https://osf.io/rfuyq):
-- **H1, H2** (TC > pi-vcc, then TC > pi default): the project's registration;
-- **H3** (the no-compaction reference): a further registration in the same project.
-
-> Woolford, Felix. 2026. "Does Transparent Mechanical Compaction Preserve a Coding Agent's Working State Better Than
-> Model-summary Compaction? A Blind Comparison of Three Compaction Methods in the Pi Coding Agent Harness on a Forked
-> Agentic Coding Task." OSF. November 10. https://osf.io/rfuyq.
+made before the fork. The user's request is in [`docs/task.md`](docs/task.md).
 
 The package holds:
 - the snapshot every run starts from;
@@ -27,7 +19,6 @@ The package holds:
 - the study's per-run scores, and what blind scoring reads from each of its 265 scored runs (H1-H6), so its runs can be
   re-scored or mixed into your own packet sets.
 
-It doesn't hold the study's run sessions.
 
 ## Requirements
 
@@ -36,9 +27,8 @@ It doesn't hold the study's run sessions.
   refers to them.
 - **pi**, installed globally at `/usr/lib/node_modules/@earendil-works/pi-coding-agent`: the dev's history reads pi's
   source at that path. H1, H2, H4 and H5 used **pi 1.4.0**; H3 and H6 used **pi 1.5.0** (the first version with
-  GPT-6.1 Terra). For the closest match, install the one you are replicating
-  (`npm install -g --prefix /usr @earendil-works/pi-coding-agent@1.4.0`).
-- **A llama.cpp server at `http://127.0.0.1:8080`** serving `qwen3.8-27b-ud-q6-k-xl`, with one slot. For H1 and H2
+  GPT-6.1 Terra).
+- **A llama.cpp server at `http://127.0.0.1:8080`** serving `qwen3.8-27b-ud-q6-k-xl`, with one slot. For H1 and H2, and H4 and H5,
   that is `unsloth/Qwen3.8-27B-GGUF:UD-Q6_K_XL`; the study ran build b11429 in router mode with:
 
   ```
@@ -178,8 +168,8 @@ pcc/run_batch.sh ma mb
 
 ## Scoring and tests
 
-Every run is scored blind. **The score is the majority of three fresh blind scorers**, for H1, H2 and H3 alike, as
-registered. Each scorer applies the rules in [`scoring/blind/RULES.md`](scoring/blind/RULES.md) (A1–C4) to a run's
+Every run is scored blind. **The score is the majority of three fresh blind scorers**. 
+Each scorer applies the rules in [`scoring/blind/RULES.md`](scoring/blind/RULES.md) (A1–C4) to a run's
 committed code and final message.
 
 1. **Packets.** `python3 scoring/blind/blind_packets.py <n> <ids>` builds shuffled, redacted packets (code and final
